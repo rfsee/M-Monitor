@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Threads 戀愛話題監測</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; background:#f5f5f5; color:#333; }
+.header { background:linear-gradient(135deg,#121214,#1a1a24); color:#f0f0f0; padding:1.8rem 1rem; text-align:center; }
+.header h1 { font-size:1.4rem; font-weight:600; margin-bottom:0.3rem; letter-spacing:0.5px; }
+.header .meta { font-size:0.8rem; color:rgba(255,255,255,0.5); }
+.tabs { display:flex; background:#fff; border-bottom:1px solid #e9ecef; position:sticky; top:0; z-index:10; overflow-x:auto; }
+.tab { flex:1; min-width:80px; padding:0.8rem 0.5rem; text-align:center; cursor:pointer; font-size:0.85rem; color:#868e96; border-bottom:3px solid transparent; transition:all .2s; white-space:nowrap; }
+.tab:hover { background:#f8f9fa; }
+.tab.active { color:#212529; border-bottom-color:#f5a0b5; font-weight:600; }
+.content { max-width:960px; margin:0 auto; padding:1rem; }
+.page { display:none; }
+.page.active { display:block; }
+.metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:0.8rem; margin-bottom:1.5rem; }
+.metric-card { background:#fff; border-radius:10px; padding:1rem; text-align:center; box-shadow:0 1px 3px rgba(0,0,0,.06); border:1px solid #e9ecef; }
+.metric-value { font-size:1.5rem; font-weight:700; color:#212529; }
+.metric-label { font-size:0.75rem; color:#868e96; margin-top:0.2rem; letter-spacing:0.3px; }
+.chart-container { background:#fff; border-radius:10px; padding:1rem; margin-bottom:1rem; box-shadow:0 1px 3px rgba(0,0,0,.06); border:1px solid #e9ecef; }
+.chart-container h3 { font-size:0.9rem; color:#212529; margin-bottom:0.5rem; font-weight:600; }
+.charts-row { display:grid; grid-template-columns:1fr 1fr; gap:1rem; }
+@media(max-width:640px){ .charts-row { grid-template-columns:1fr; } }
+.punchline-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:0.8rem; margin-bottom:1.5rem; }
+.punchline-card { background:#f8f9fa; border-radius:12px; padding:1.2rem; text-align:center; box-shadow:0 1px 4px rgba(0,0,0,0.06); }
+.punchline-text { font-size:1.05rem; font-weight:600; color:#212529; line-height:1.5; margin-bottom:0.4rem; }
+.punchline-source { font-size:0.8rem; color:rgba(0,0,0,0.45); }
+.topic-card { background:#fff; border-radius:10px; padding:1rem; margin-bottom:0.8rem; box-shadow:0 1px 3px rgba(0,0,0,.06); border:1px solid #e9ecef; }
+.topic-title { font-weight:600; color:#212529; margin-bottom:0.3rem; font-size:0.95rem; }
+.topic-meta { font-size:0.8rem; color:#868e96; margin-bottom:0.5rem; }
+.topic-summary { font-size:0.85rem; line-height:1.6; color:#495057; padding:0.5rem 0.7rem; background:#f8f9fa; border-radius:8px; border-left:3px solid #f5a0b5; }
+.post-card { background:#fff; border-radius:8px; padding:0.8rem; margin-bottom:0.6rem; box-shadow:0 1px 2px rgba(0,0,0,.04); border:1px solid #e9ecef; }
+.post-card h4 { font-size:0.85rem; margin-bottom:0.2rem; color:#212529; }
+.post-card .meta { font-size:0.75rem; color:#868e96; }
+.post-card .text { font-size:0.85rem; color:#495057; margin:0.3rem 0; white-space:pre-wrap; max-height:4em; overflow:hidden; cursor:pointer; }
+.post-card .text.expanded { max-height:none; }
+.post-card .stats { font-size:0.8rem; color:#868e96; }
+.post-card .post-url { display:inline-block; margin-top:0.3rem; padding:0.2rem 0.8rem; background:#212529; color:#fff; border-radius:6px; text-decoration:none; font-size:0.75rem; }
+.post-card .post-url:hover { background:#495057; }
+.detail-container { background:#fff; border-radius:10px; padding:1rem; box-shadow:0 1px 3px rgba(0,0,0,.06); border:1px solid #e9ecef; }
+.detail-container .text { white-space:pre-wrap; font-size:0.9rem; line-height:1.6; margin:0.8rem 0; color:#495057; }
+.detail-container .post-url { display:inline-block; margin-top:0.5rem; padding:0.3rem 1rem; background:#212529; color:#fff; border-radius:6px; text-decoration:none; font-size:0.85rem; }
+.comment { background:#f8f9fa; border-radius:6px; padding:0.5rem 0.8rem; margin:0.3rem 0; font-size:0.85rem; }
+.comment-author { font-weight:600; color:#212529; font-size:0.8rem; }
+.post-select { width:100%; padding:0.5rem; border:1px solid #e9ecef; border-radius:6px; margin-bottom:1rem; font-size:0.85rem; color:#495057; }
+.filters { display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1rem; }
+.filter-btn { padding:0.3rem 0.8rem; border:1px solid #e9ecef; border-radius:20px; background:#fff; cursor:pointer; font-size:0.8rem; color:#868e96; }
+.filter-btn.active { background:#212529; color:#fff; border-color:#212529; }
+.filter-btn:hover { background:#f8f9fa; }
+.footer { text-align:center; color:#adb5bd; font-size:0.75rem; padding:2rem 0; border-top:1px solid #e9ecef; margin-top:2rem; }
+</style>
+</head>
+<body>
+<div class="header">
+<h1>&#128149; Threads 戀愛話題熱門貼文監測</h1>
+<div class="meta">每日 09:00 自動更新 &middot; 資料來源：Threads.net</div>
+</div>
+
+<div class="tabs" id="tabs">
+<div class="tab active" data-tab="overview">&#128202; 總覽</div>
+<div class="tab" data-tab="topics">&#128218; 主題分群</div>
+<div class="tab" data-tab="posts">&#128196; 貼文列表</div>
+<div class="tab" data-tab="detail">&#128269; 貼文詳情</div>
+</div>
+
+<div class="content">
+<div class="page active" id="page-overview">
+<div class="metrics">
+<div class="metric-card"><div class="metric-value">50</div><div class="metric-label">&#128202; 貼文總數</div></div>
+<div class="metric-card"><div class="metric-value">164,168</div><div class="metric-label">&#10084; 總讚數</div></div>
+<div class="metric-card"><div class="metric-value">5,361</div><div class="metric-label">&#128172; 總留言數</div></div>
+<div class="metric-card"><div class="metric-value">3,283</div><div class="metric-label">&#11088; 平均讚數</div></div>
+</div>
+<div id="punchlineContainer" class="punchline-row"></div>
+<div class="charts-row">
+<div class="chart-container"><h3>&#127921; 主題分佈</h3><canvas id="topicBarChart"></canvas></div>
+<div class="chart-container"><h3>&#128200; 讚數排行</h3><canvas id="likesBarChart"></canvas></div>
+</div>
+</div>
+
+<div class="page" id="page-topics">
+<div id="topicContainer"></div>
+</div>
+
+<div class="page" id="page-posts">
+<div class="filters" id="filterContainer"></div>
+<div id="postListContainer"></div>
+</div>
+
+<div class="page" id="page-detail">
+<select class="post-select" id="postSelect"></select>
+<div id="detailContainer"></div>
+</div>
+</div>
+
+<div class="footer">Threads 戀愛話題監測工具 &middot; 每日 09:00 自動更新</div>
+
+<script>
+const DATA = {
+  posts: [{"id": "ts_1797089169_743", "author": "沈伯洋", "handle": "dtigs_0819", "date": "2026-11-28", "timestamp": 1797089169, "text": "沈伯洋\n2026-11-28\n直播第一名\n人設第一名\n聲量第一名\n暖男第一名\n出征第一名\n市長第二名", "likes": 33000, "replies": 590, "url": "https://www.threads.com/@dtigs_0819/post/DgSLAGskYm1", "top_comments": [], "engagement": 33590, "category": "其他"}, {"id": "ts_1797089096_562", "author": "cx_330_1214", "handle": "cx_330_1214", "date": "2026-12-12", "timestamp": 1797089096, "text": "3天\n交往的本質不只是為了休息日能一起去玩，那只是附帶的東西罷了\n是互相支撐著對方的生活成為彼此的力量\n是在那些人生艱難時刻只要想起對方就能生出幾分前進的勇氣，希望我們互相支撐 成為彼此的力量\n《美國往事》有這麼一句台詞：當我厭倦一切的時候，我就會想起你，想到你在這個世界某個地方存在著，我就願意忍受一切，你的存在真的很重要\n相逢的意義一定是照亮彼此，交往的本質是成為彼此支撐的力量", "likes": 27000, "replies": 55, "url": "https://www.threads.com/@cx_330_1214/post/Dgt3HdGkWPA", "top_comments": [], "engagement": 27055, "category": "案例分享"}, {"id": "ts_1797089110_868", "author": "u.03vii_", "handle": "u.03vii_", "date": "2026-12-12", "timestamp": 1797089110, "text": "4小時\nok我戀愛的條件已經站在台上了。。。。帥哭了真的", "likes": 17000, "replies": 39, "url": "https://www.threads.com/@u.03vii_/post/Dg2JuRfE3rP", "top_comments": [], "engagement": 17039, "category": "其他"}, {"id": "ts_1797089096_828", "author": "新北耶誕城", "handle": "holo_kara", "date": "2026-12-12", "timestamp": 1797089096, "text": "新北耶誕城\n6天\n目前交往還在試用期\n功能尚未完全解鎖\n先讓他當黑衣藏鏡人😎\n話說人潮真的多但都不知道要吃什麼\nAI 內容", "likes": 12000, "replies": 1234, "url": "https://www.threads.com/@holo_kara/post/DgkoBalHzd-", "top_comments": [], "engagement": 13234, "category": "其他"}, {"id": "ts_1797089198_263", "author": "冰之城牆", "handle": "yoyoyo_tv", "date": "2026-12-12", "timestamp": 1797089198, "text": "冰之城牆\n1天\n這絕對是我近期看過最真誠的告白了🥹\n美姬完全就是照亮陽太內心陰影的小太陽啊！\n劇透", "likes": 8519, "replies": 34, "url": "https://www.threads.com/@yoyoyo_tv/post/DgxpxNZDy7i", "top_comments": [], "engagement": 8553, "category": "其他"}, {"id": "ts_1797088939_818", "author": "sheeppthinkyi.gd08", "handle": "sheeppthinkyi.gd08", "date": "2026-12-12", "timestamp": 1797088939, "text": "4天\n初恋指的是第一次恋爱还是第一次喜欢的人?", "likes": 6336, "replies": 153, "url": "https://www.threads.com/@sheeppthinkyi.gd08/post/Dgq-jsCIHh6", "top_comments": [], "engagement": 6489, "category": "其他"}, {"id": "ts_1797089096_481", "author": "rabbitmoon_03190", "handle": "rabbitmoon_03190", "date": "2026-12-12", "timestamp": 1797089096, "text": "4天\n什麼才叫「交往的意義」", "likes": 5984, "replies": 305, "url": "https://www.threads.com/@rabbitmoon_03190/post/Dgr4mL3n48C", "top_comments": [], "engagement": 6289, "category": "其他"}, {"id": "ts_1797089328_655", "author": "2026-11-22", "handle": "kuai_1208", "date": "2026-11-22", "timestamp": 1797089328, "text": "2026-11-22\n儀式感", "likes": 4573, "replies": 55, "url": "https://www.threads.com/@kuai_1208/post/DgCxQ1Xgied", "top_comments": [], "engagement": 4628, "category": "其他"}, {"id": "ts_1797089283_612", "author": "2026-11-23", "handle": "absinthe.monster", "date": "2026-11-23", "timestamp": 1797089283, "text": "2026-11-23\n情緒很穩定的代價是什麼", "likes": 3828, "replies": 232, "url": "https://www.threads.com/@absinthe.monster/post/DgERYsugbmv", "top_comments": [], "engagement": 4060, "category": "其他"}, {"id": "ts_1797089298_575", "author": "mogurii_oo", "handle": "mogurii_oo", "date": "2026-12-12", "timestamp": 1797089298, "text": "4小時\n我还是非常不理解女团翻红的歌让男的cover做什么", "likes": 3688, "replies": 185, "url": "https://www.threads.com/@mogurii_oo/post/Dg2KW_jk9pk", "top_comments": [], "engagement": 3873, "category": "其他"}, {"id": "ts_1797089269_310", "author": "單身生活", "handle": "pp0903qq", "date": "2026-12-12", "timestamp": 1797089269, "text": "單身生活\n4天\n我不需要談感情\n一個人生活也可以過得很好😎✌️\n單身有單身的好🤣🤪\n跟閨蜜想去哪裡就去哪裡玩", "likes": 3095, "replies": 166, "url": "https://www.threads.com/@pp0903qq/post/Dgqi0tSE8Bm", "top_comments": [], "engagement": 3261, "category": "其他"}, {"id": "ts_1797088967_387", "author": "高雄甜點", "handle": "yuyu429.155", "date": "2026-12-12", "timestamp": 1797088967, "text": "高雄甜點\n22小時\n凌晨三點\n你男朋友可能睡了\n你曖昧對象可能消失了\n你朋友可能已讀不回\n但我的燒仙草還在\n湯圓、芋圓、QQ粉角也都在\n蜜思24小時營業🈺\n📍高雄市鳳山區瑞竹路19之5號", "likes": 2880, "replies": 261, "url": "https://www.threads.com/@yuyu429.155/post/Dg0NqoSGDeQ", "top_comments": [], "engagement": 3141, "category": "其他"}, {"id": "ts_1797088939_961", "author": "2026-12-2", "handle": "bunnylens_shop", "date": "2026-12-02", "timestamp": 1797088939, "text": "2026-12-2\n愛是萬次心跳…", "likes": 2904, "replies": 19, "url": "https://www.threads.com/@bunnylens_shop/post/Dgen_KeiI1S", "top_comments": [], "engagement": 2923, "category": "其他"}, {"id": "ts_1797089357_473", "author": "wei031347", "handle": "wei031347", "date": "2026-12-12", "timestamp": 1797089357, "text": "3天\n邊界感\n終究輸給了\n新鮮感", "likes": 2276, "replies": 181, "url": "https://www.threads.com/@wei031347/post/Dguqt9GEw_M", "top_comments": [], "engagement": 2457, "category": "其他"}, {"id": "ts_1797088910_505", "author": "李洪基", "handle": "jendomoto", "date": "2026-12-12", "timestamp": 1797088910, "text": "李洪基\n23小時\n20261211 李洪基Weverse直播\n：想要像我這樣的男友？(嫌棄臉)在女生看來我是渣男吧\n還好這哥有自知之明", "likes": 2425, "replies": 25, "url": "https://www.threads.com/@jendomoto/post/Dg0GN2VEf9T", "top_comments": [], "engagement": 2450, "category": "其他"}, {"id": "ts_1797089169_153", "author": "2026-12-4", "handle": "__pannn42", "date": "2026-12-04", "timestamp": 1797089169, "text": "2026-12-4\n男明星好高冷。", "likes": 2241, "replies": 28, "url": "https://www.threads.com/@__pannn42/post/DgiBUMKk-hF", "top_comments": [], "engagement": 2269, "category": "其他"}, {"id": "ts_1797089169_801", "author": "2026-11-23", "handle": "linyuna", "date": "2026-11-23", "timestamp": 1797089169, "text": "2026-11-23\n暖男大顏🥹\nyen_08.05\n2026-11-23\ngyul.610 是因為我買了大顏的毛巾他才會在新莊摔一個很大力嗎💔\n謝謝妳 可能是因為你買了所以才能夠摔那麼大力還無大礙☺️", "likes": 1986, "replies": 63, "url": "https://www.threads.com/@linyuna/post/DgHAZznkyYg", "top_comments": [], "engagement": 2049, "category": "其他"}, {"id": "ts_1797089169_366", "author": "2026-11-23", "handle": "yen_08.05", "date": "2026-11-23", "timestamp": 1797089169, "text": "2026-11-23\ngyul.610 是因為我買了大顏的毛巾他才會在新莊摔一個很大力嗎💔\n謝謝妳 可能是因為你買了所以才能夠摔那麼大力還無大礙☺️", "likes": 1986, "replies": 63, "url": "https://www.threads.com/@yen_08.05/post/DgG-XbwkWR2", "top_comments": [], "engagement": 2049, "category": "其他"}, {"id": "ts_1797089372_824", "author": "coohuama", "handle": "coohuama", "date": "2026-12-12", "timestamp": 1797089372, "text": "1天\n媽寶女的實際大小:", "likes": 1792, "replies": 17, "url": "https://www.threads.com/@coohuama/post/DgzdiIWmdrM", "top_comments": [], "engagement": 1809, "category": "其他"}, {"id": "ts_1797089372_835", "author": "2026-11-26", "handle": "rockthe0208", "date": "2026-11-26", "timestamp": 1797089372, "text": "2026-11-26\n媽寶標籤是自己貼的好嗎🙄", "likes": 1788, "replies": 3, "url": "https://www.threads.com/@rockthe0208/post/DgPGuMHmv1j", "top_comments": [], "engagement": 1791, "category": "其他"}, {"id": "ts_1797089198_738", "author": "高胤禎", "handle": "uaena_20240406", "date": "2026-12-12", "timestamp": 1797089198, "text": "高胤禎\n3小時\n這個是偷偷告白嗎🤧🤧🤧🤧\nDaydream\n· WENDY", "likes": 1711, "replies": 15, "url": "https://www.threads.com/@uaena_20240406/post/Dg2RAWuI1pM", "top_comments": [], "engagement": 1726, "category": "其他"}, {"id": "ts_1797088910_965", "author": "做工的女人", "handle": "nba888888888888888888", "date": "2026-12-12", "timestamp": 1797088910, "text": "做工的女人\n13小時\n在工地 我弟成了我男朋友 哈哈 😏\n有人說 可以跟你要賴嗎！！\n我說我男朋友在這裡🤭🤭 委屈我弟了😂😂", "likes": 1572, "replies": 101, "url": "https://www.threads.com/@nba888888888888888888/post/Dg1LJnCAZgc", "top_comments": [], "engagement": 1673, "category": "幽默梗"}, {"id": "ts_1797089039_954", "author": "2026-11-27", "handle": "night_food__", "date": "2026-11-27", "timestamp": 1797089039, "text": "2026-11-27\n遠距離到底怎麼撐啊⋯⋯\n一個月見一次 一次2～3天 好痛苦好痛苦\n來回車資就要2000多 坐車2小時\n見面幸福一陣子 然後又要難過的漫長等待", "likes": 1250, "replies": 128, "url": "https://www.threads.com/@night_food__/post/DgQLo4Pn4iL", "top_comments": [], "engagement": 1378, "category": "抱怨"}, {"id": "ts_1797089357_414", "author": "邊界感", "handle": "gray_yumi", "date": "2026-11-22", "timestamp": 1797089357, "text": "邊界感\n2026-11-22\n邊界感強的人真的很讓人著迷😍", "likes": 1109, "replies": 145, "url": "https://www.threads.com/@gray_yumi/post/DgEzqu1o1F8", "top_comments": [], "engagement": 1254, "category": "其他"}, {"id": "ts_1797089110_220", "author": "_1naa904", "handle": "_1naa904", "date": "2026-12-12", "timestamp": 1797089110, "text": "4小時\n今天唱戀愛條件的是路人 你們別看了不是투어스", "likes": 1146, "replies": 51, "url": "https://www.threads.com/@_1naa904/post/Dg2K5kiGP4M", "top_comments": [], "engagement": 1197, "category": "案例分享"}, {"id": "ts_1797089241_388", "author": "toast.tu", "handle": "toast.tu", "date": "2026-12-12", "timestamp": 1797089241, "text": "5天\n不讀不回但看限動是有什麼心事嗎😮‍💨", "likes": 1048, "replies": 58, "url": "https://www.threads.com/@toast.tu/post/Dgnn1pME2Rs", "top_comments": [], "engagement": 1106, "category": "其他"}, {"id": "ts_1797089096_518", "author": "mayukichou", "handle": "mayukichou", "date": "2026-12-12", "timestamp": 1797089096, "text": "9小時\n交往後的哪一個瞬間\n你會突然意識到：\n這個人真的配不上我？\n某個行為\n或只是某一句話。", "likes": 860, "replies": 220, "url": "https://www.threads.com/@mayukichou/post/Dg1plJlEm5I", "top_comments": [], "engagement": 1080, "category": "其他"}, {"id": "ts_1797089096_178", "author": "yuqing023", "handle": "yuqing023", "date": "2026-12-12", "timestamp": 1797089096, "text": "18小時\n以後交往的男生有落差感一律拒絕往來\n要不然就始終如一的對待\n要不然追我的時候就不要做自己無法維持的事\n不要只有熱戀期在獻殷勤\n搞清楚我是因為一開始的你才喜歡你。", "likes": 967, "replies": 53, "url": "https://www.threads.com/@yuqing023/post/Dg0nUhfn1Fq", "top_comments": [], "engagement": 1020, "category": "其他"}, {"id": "ts_1797089068_838", "author": "AAA", "handle": "s920218haron", "date": "2026-12-12", "timestamp": 1797089068, "text": "AAA\n5天\n情侶 到處都是情侶🥰", "likes": 936, "replies": 4, "url": "https://www.threads.com/@s920218haron/post/DgnUy-Gk58c", "top_comments": [], "engagement": 940, "category": "其他"}, {"id": "ts_1797089009_862", "author": "hawkoooong", "handle": "hawkoooong", "date": "2026-12-12", "timestamp": 1797089009, "text": "5天\n分手前夕的徵兆是什麼", "likes": 833, "replies": 75, "url": "https://www.threads.com/@hawkoooong/post/DgoRZ07E1iB", "top_comments": [], "engagement": 908, "category": "其他"}, {"id": "ts_1797089169_759", "author": "2026-11-22", "handle": "sunnyjia314188", "date": "2026-11-22", "timestamp": 1797089169, "text": "2026-11-22\n沈伯洋：\n把免費的課程放在網路上之外\n我也會贈書\n我不會追蹤對方有沒有考上\n我覺得那是對方的隱私\n而且去關心對方可能也是一種壓力", "likes": 872, "replies": 11, "url": "https://www.threads.com/@sunnyjia314188/post/DgEaTTWEt11", "top_comments": [], "engagement": 883, "category": "工具推薦"}, {"id": "ts_1797089169_520", "author": "151003_bibichang", "handle": "151003_bibichang", "date": "2026-12-12", "timestamp": 1797089169, "text": "2天\n想請教那些當時被「暖男洋教師」教授法律相關知識的學生們，當時他舉例說明的案例，是用中華民國當時的總統時，沒有學生覺得有任何的不妥或是有任何的道德觀念的瑕疵嗎？", "likes": 562, "replies": 68, "url": "https://www.threads.com/@151003_bibichang/post/DgwK0EHkTES", "top_comments": [], "engagement": 630, "category": "其他"}, {"id": "ts_1797089212_657", "author": "sdbfxw034", "handle": "sdbfxw034", "date": "2026-12-12", "timestamp": 1797089212, "text": "1天\n其实。不论前任怎么伤害过我，我都会愿意复合。我忘不掉的永远是美好的回忆。", "likes": 582, "replies": 21, "url": "https://www.threads.com/@sdbfxw034/post/DgxqsM-k_I2", "top_comments": [], "engagement": 603, "category": "其他"}, {"id": "ts_1797089372_339", "author": "2026-12-3", "handle": "evol_libra00", "date": "2026-12-03", "timestamp": 1797089372, "text": "2026-12-3\n我们家宝妈", "likes": 529, "replies": 17, "url": "https://www.threads.com/@evol_libra00/post/Dget1sFmbSy", "top_comments": [], "engagement": 546, "category": "其他"}, {"id": "ts_1797089110_840", "author": "2026-12-1", "handle": "miette_o9", "date": "2026-12-01", "timestamp": 1797089110, "text": "2026-12-1\n遠距離戀愛的各位到底圖什麼", "likes": 379, "replies": 57, "url": "https://www.threads.com/@miette_o9/post/DgZ1MTpmNwr", "top_comments": [], "engagement": 436, "category": "其他"}, {"id": "ts_1797088924_514", "author": "2026-11-30", "handle": "ahmedallam.777", "date": "2026-11-30", "timestamp": 1797088924, "text": "2026-11-30\n水瓶座♒️\n12.1-12.15情感\n隱秘相愛，滿心是你卻困在誤會里\n水瓶這次遇上的，是骨子裡注定相逢的人。戀人逆位，帶來了一份很少體會過的心動與深情，不是一時興起的好感，是打心底認定對方的宿命感。這張逆位牌不代表愛意消散，偶爾的爭執和委屈，大多源於身不由己的距離。你們的感情根基很深，很多矛盾本可以靠愛意撫平，但也要留心，這裡藏著關係邊界上的隱患。\n對方這邊是聖杯六，他心疼你的純粹，對你的偏愛和真心都實實在在，沒有半點偽裝。只是眼下這段關係陷入教皇牌的冷戰狀態，兩個人都僵持著，誰都不願先主動。正因為太過看重這份感情，害怕貿然行動破壞現狀，才選擇觀望，各自沈澱，慢慢梳理心裡積攢的隔閡。水瓶心裡的糾結，來自不安和佔有欲。戀人逆位催生的猜忌，再加上皇帝牌自帶的掌控感，你總想把這段關係抓得很緊。\n可過度的在意，反倒變成壓力，一點點推著對方往後退。對方星幣二的權衡，並不是不夠專一，只是他習慣正視現實。他早已在悄悄規劃你們的以後，甚至想過長久相伴、組建家庭，只是現實條件有限，沒辦法馬上給到你想要的結果。水瓶常常把這份冷靜考量錯當成不愛，情緒上頭就提分開，說到底，只是害怕受傷的自我保護。", "likes": 410, "replies": 3, "url": "https://www.threads.com/@ahmedallam.777/post/DgW8jAhoFdW", "top_comments": [], "engagement": 413, "category": "其他"}, {"id": "ts_1797088910_272", "author": "cindy_instastyle", "handle": "cindy_instastyle", "date": "2026-12-12", "timestamp": 1797088910, "text": "2小時\n男友開了40分鐘的車，載我來會會台中海線最強烤米血😎一支 15 元的烤米血，大家是幾十支、一大包在買的。\n台中海線這間寶賢烤肉，下午 2 點才開，一開就是排隊人潮。\n我本來只想吃一支試試，結果醬汁太有記憶點，米血又 Q，吃完直接理解為什麼大家都買一大包。\n你們吃烤米血，是醬要刷好刷滿派，\n還是米血本身 Q 就好？", "likes": 354, "replies": 44, "url": "https://www.threads.com/@cindy_instastyle/post/Dg2V3UDo1BP", "top_comments": [], "engagement": 398, "category": "觀點爭論"}, {"id": "ts_1797089269_708", "author": "bobbyy_0810", "handle": "bobbyy_0810", "date": "2026-12-12", "timestamp": 1797089269, "text": "23小時\n成功三個一齊單身過聖誕節🧑‍🎄", "likes": 387, "replies": 1, "url": "https://www.threads.com/@bobbyy_0810/post/Dg0J977kl0h", "top_comments": [], "engagement": 388, "category": "其他"}, {"id": "ts_1797089169_213", "author": "2026-11-22", "handle": "unlockbro.taiwan", "date": "2026-11-22", "timestamp": 1797089169, "text": "2026-11-22\n好暖的一個人。 十年前就是個暖男！\n他人生過去種的善因正在結果中。", "likes": 376, "replies": 1, "url": "https://www.threads.com/@unlockbro.taiwan/post/DgEcQ-MGykS", "top_comments": [], "engagement": 377, "category": "其他"}, {"id": "ts_1797089357_534", "author": "2026-11-28", "handle": "tearsxu_", "date": "2026-11-28", "timestamp": 1797089357, "text": "2026-11-28\n邊界感做好是基本的尊重", "likes": 282, "replies": 93, "url": "https://www.threads.com/@tearsxu_/post/DgSijdZk0JL", "top_comments": [], "engagement": 375, "category": "其他"}, {"id": "ts_1797089212_899", "author": "yita_1101", "handle": "yita_1101", "date": "2026-12-12", "timestamp": 1797089212, "text": "5天\n致前任", "likes": 370, "replies": 4, "url": "https://www.threads.com/@yita_1101/post/DgnVMGfkyw4", "top_comments": [], "engagement": 374, "category": "其他"}, {"id": "ts_1797089212_640", "author": "教召", "handle": "1218.c___", "date": "2026-12-12", "timestamp": 1797089212, "text": "教召\n2天\n查教召網址完全跑不動耶\n是不是大家都在熱心幫前任查詢\n我要笑死", "likes": 345, "replies": 17, "url": "https://www.threads.com/@1218.c___/post/DgwcnjlAZ9z", "top_comments": [], "engagement": 362, "category": "幽默梗"}, {"id": "ts_1797088967_242", "author": "violeta_treehouse", "handle": "violeta_treehouse", "date": "2026-12-12", "timestamp": 1797088967, "text": "4天\n交男朋友可以幹嘛？☹️", "likes": 114, "replies": 247, "url": "https://www.threads.com/@violeta_treehouse/post/DgrZYOTEyhm", "top_comments": [], "engagement": 361, "category": "其他"}, {"id": "ts_1797088939_189", "author": "男生喜歡男生", "handle": "gggrrwdrr", "date": "2026-12-12", "timestamp": 1797088939, "text": "男生喜歡男生\n3天\n什麼時候有愛情", "likes": 315, "replies": 29, "url": "https://www.threads.com/@gggrrwdrr/post/DgtKZLiiIZo", "top_comments": [], "engagement": 344, "category": "其他"}, {"id": "ts_1797089110_421", "author": "戀愛兄妹2", "handle": "daphnekorean", "date": "2026-12-12", "timestamp": 1797089110, "text": "戀愛兄妹2\n5小時\n目前已知的出演者的 ig\n지환節目播出前就破萬了", "likes": 314, "replies": 19, "url": "https://www.threads.com/@daphnekorean/post/Dg1_dy7oPXx", "top_comments": [], "engagement": 333, "category": "其他"}, {"id": "ts_1797089053_190", "author": "2026-12-2", "handle": "juuuuuh.rag", "date": "2026-12-02", "timestamp": 1797089053, "text": "2026-12-2\n在求婚與離婚之間 選擇結婚", "likes": 291, "replies": 19, "url": "https://www.threads.com/@juuuuuh.rag/post/DgcUcR9knSO", "top_comments": [], "engagement": 310, "category": "其他"}, {"id": "ts_1797089298_662", "author": "2026-12-4", "handle": "__1.lan", "date": "2026-12-04", "timestamp": 1797089298, "text": "2026-12-4\n大直男進步很多", "likes": 302, "replies": 2, "url": "https://www.threads.com/@__1.lan/post/DgiOOlPEgkl", "top_comments": [], "engagement": 304, "category": "其他"}, {"id": "ts_1797089313_920", "author": "jas.soulcareer", "handle": "jas.soulcareer", "date": "2026-12-12", "timestamp": 1797089313, "text": "3天\n「人之所以想控制，是渴望在一個無常的世界裡，獲得恆常的安全感」\n​\n控制欲的源頭，用佛法摘要成這5點。\n你一定有經歷過。", "likes": 263, "replies": 13, "url": "https://www.threads.com/@jas.soulcareer/post/DguVn8qGYM9", "top_comments": [], "engagement": 276, "category": "案例分享"}, {"id": "ts_1797089269_305", "author": "ooxx0822", "handle": "ooxx0822", "date": "2026-12-12", "timestamp": 1797089269, "text": "3小時\n嘿各位單身朋友注意\n脫單列車即將進站\n還沒上車的請趕快上車\n（錯過這班，下一班不知道要等到民國幾年）\n在這裡許願\n希望大家都能遇到對的人\n不將就、不暈錯船、不再遇到爛桃花\n大家\n今年脫單，明年放閃\n有人疼、有人愛、有人哄、有人可以依賴\n最好連跨年都不用自己倒數\n每個願意停下來留言的人\n都能在這裡遇見心動的人，早日脫單🔥\n找到那個雙向奔赴的幸福", "likes": 168, "replies": 97, "url": "https://www.threads.com/@ooxx0822/post/Dg2NSvAH3gp", "top_comments": [], "engagement": 265, "category": "抱怨"}, {"id": "ts_1797088953_810", "author": "2026-11-26", "handle": "yunxing_0525", "date": "2026-11-26", "timestamp": 1797088953, "text": "2026-11-26\n重感情的人該怎麼樣面對失去", "likes": 220, "replies": 40, "url": "https://www.threads.com/@yunxing_0525/post/DgN6q2MALgJ", "top_comments": [], "engagement": 260, "category": "求助請益"}],
+  topicDistribution: {"其他": 40, "工具推薦": 1, "幽默梗": 2, "抱怨": 2, "案例分享": 3, "求助請益": 1, "觀點爭論": 1},
+  topicSummaries: [{"topic": "工具推薦", "post_count": 1, "total_likes": 872, "top_post": {"id": "ts_1797089169_759", "author": "2026-11-22", "handle": "sunnyjia314188", "date": "2026-11-22", "timestamp": 1797089169, "text": "2026-11-22\n沈伯洋：\n把免費的課程放在網路上之外\n我也會贈書\n我不會追蹤對方有沒有考上\n我覺得那是對方的隱私\n而且去關心對方可能也是一種壓力", "likes": 872, "replies": 11, "url": "https://www.threads.com/@sunnyjia314188/post/DgEaTTWEt11", "top_comments": [], "engagement": 883, "category": "工具推薦"}, "summary": "【本週最推】2026-11-22 沈伯洋： 把免費的課程放在網路上之外 我也會贈書 我不會追蹤對方有沒⋯ （1 篇推薦文，最高 872 讚）"}, {"topic": "觀點爭論", "post_count": 1, "total_likes": 354, "top_post": {"id": "ts_1797088910_272", "author": "cindy_instastyle", "handle": "cindy_instastyle", "date": "2026-12-12", "timestamp": 1797088910, "text": "2小時\n男友開了40分鐘的車，載我來會會台中海線最強烤米血😎一支 15 元的烤米血，大家是幾十支、一大包在買的。\n台中海線這間寶賢烤肉，下午 2 點才開，一開就是排隊人潮。\n我本來只想吃一支試試，結果醬汁太有記憶點，米血又 Q，吃完直接理解為什麼大家都買一大包。\n你們吃烤米血，是醬要刷好刷滿派，\n還是米血本身 Q 就好？", "likes": 354, "replies": 44, "url": "https://www.threads.com/@cindy_instastyle/post/Dg2V3UDo1BP", "top_comments": [], "engagement": 398, "category": "觀點爭論"}, "summary": "【爭什麼】「2小時 男友開了40分鐘的車，載我來會會台中海線最強烤米血😎一支 15 元的烤米血，大家是幾十支、一⋯」 （共 1 篇交鋒，最高讚 354）"}, {"topic": "案例分享", "post_count": 3, "total_likes": 28409, "top_post": {"id": "ts_1797089096_562", "author": "cx_330_1214", "handle": "cx_330_1214", "date": "2026-12-12", "timestamp": 1797089096, "text": "3天\n交往的本質不只是為了休息日能一起去玩，那只是附帶的東西罷了\n是互相支撐著對方的生活成為彼此的力量\n是在那些人生艱難時刻只要想起對方就能生出幾分前進的勇氣，希望我們互相支撐 成為彼此的力量\n《美國往事》有這麼一句台詞：當我厭倦一切的時候，我就會想起你，想到你在這個世界某個地方存在著，我就願意忍受一切，你的存在真的很重要\n相逢的意義一定是照亮彼此，交往的本質是成為彼此支撐的力量", "likes": 27000, "replies": 55, "url": "https://www.threads.com/@cx_330_1214/post/Dgt3HdGkWPA", "top_comments": [], "engagement": 27055, "category": "案例分享"}, "summary": "【真實愛情切片】3天 交往的本質不只是為了休息日能一起去玩，那只是附帶的東西罷了 是互相支撐著對方的生活成為彼此的力⋯ （3 篇故事，最高 27,000 讚）"}, {"topic": "抱怨", "post_count": 2, "total_likes": 1418, "top_post": {"id": "ts_1797089039_954", "author": "2026-11-27", "handle": "night_food__", "date": "2026-11-27", "timestamp": 1797089039, "text": "2026-11-27\n遠距離到底怎麼撐啊⋯⋯\n一個月見一次 一次2～3天 好痛苦好痛苦\n來回車資就要2000多 坐車2小時\n見面幸福一陣子 然後又要難過的漫長等待", "likes": 1250, "replies": 128, "url": "https://www.threads.com/@night_food__/post/DgQLo4Pn4iL", "top_comments": [], "engagement": 1378, "category": "抱怨"}, "summary": "【最爆怨】2026-11-27 遠距離到底怎麼撐啊⋯⋯ 一個月見一次 一次2～3天 好痛苦好痛苦 來⋯ （2 篇抱怨文，最高 1,250 讚）"}, {"topic": "幽默梗", "post_count": 2, "total_likes": 1917, "top_post": {"id": "ts_1797088910_965", "author": "做工的女人", "handle": "nba888888888888888888", "date": "2026-12-12", "timestamp": 1797088910, "text": "做工的女人\n13小時\n在工地 我弟成了我男朋友 哈哈 😏\n有人說 可以跟你要賴嗎！！\n我說我男朋友在這裡🤭🤭 委屈我弟了😂😂", "likes": 1572, "replies": 101, "url": "https://www.threads.com/@nba888888888888888888/post/Dg1LJnCAZgc", "top_comments": [], "engagement": 1673, "category": "幽默梗"}, "summary": "【最好笑】做工的女人 13小時 在工地 我弟成了我男朋友 哈哈 😏 有人說 可以跟你要賴嗎！！ 我說⋯ （2 篇搞笑梗，最高 1,572 讚）"}, {"topic": "求助請益", "post_count": 1, "total_likes": 220, "top_post": {"id": "ts_1797088953_810", "author": "2026-11-26", "handle": "yunxing_0525", "date": "2026-11-26", "timestamp": 1797088953, "text": "2026-11-26\n重感情的人該怎麼樣面對失去", "likes": 220, "replies": 40, "url": "https://www.threads.com/@yunxing_0525/post/DgN6q2MALgJ", "top_comments": [], "engagement": 260, "category": "求助請益"}, "summary": "【最糾結】2026-11-26 重感情的人該怎麼樣面對失去 【核心問題】重感情的人該怎麼樣面對失去 （1 篇求助，最高 220 讚）"}, {"topic": "其他", "post_count": 40, "total_likes": 130978, "top_post": {"id": "ts_1797089169_743", "author": "沈伯洋", "handle": "dtigs_0819", "date": "2026-11-28", "timestamp": 1797089169, "text": "沈伯洋\n2026-11-28\n直播第一名\n人設第一名\n聲量第一名\n暖男第一名\n出征第一名\n市長第二名", "likes": 33000, "replies": 590, "url": "https://www.threads.com/@dtigs_0819/post/DgSLAGskYm1", "top_comments": [], "engagement": 33590, "category": "其他"}, "summary": "【混合話題】沈伯洋 2026-11-28 直播第一名 人設第一名 聲量第一名 暖男第一名 出征第一名 ⋯（40 篇，最高33,000讚）"}],
+  punchlines: [{"text": "《美國往事》有這麼一句台詞：當我厭倦一切的時候，我就會想起你，想到你在這個世界某個地方存在著，我就願意忍受一切，你的存在真的很重要", "source": "cx_330_1214", "likes": 27000, "score": 81}, {"text": "ok我戀愛的條件已經站在台上了。。。。帥哭了真的", "source": "u.03vii_", "likes": 17000, "score": 51}, {"text": "話說人潮真的多但都不知道要吃什麼", "source": "新北耶誕城", "likes": 12000, "score": 36}],
+};
+
+const CHART_COLORS = ['#f5a0b5','#e8a87c','#b8a9c9','#d4c5a9','#a8c5c9','#c9b8a8','#d4b8c9'];
+
+// Tab switching
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('page-' + tab.dataset.tab).classList.add('active');
+  });
+});
+
+// Punchlines
+const punchlineContainer = document.getElementById('punchlineContainer');
+DATA.punchlines.forEach(pl => {
+  const div = document.createElement('div');
+  div.className = 'punchline-card';
+  div.innerHTML = `<div class="punchline-text">\u201c${pl.text}\u201d</div><div class="punchline-source">\u2014 ${pl.source} &middot; &#10084; ${pl.likes?.toLocaleString()}</div>`;
+  punchlineContainer.appendChild(div);
+});
+
+// Topic horizontal bar chart
+const dist = DATA.topicDistribution;
+const sortedDist = Object.entries(dist).sort((a,b) => b[1] - a[1]);
+new Chart(document.getElementById('topicBarChart'), {
+  type: 'bar',
+  data: {
+    labels: sortedDist.map(([k]) => k),
+    datasets: [{
+      data: sortedDist.map(([,v]) => v),
+      backgroundColor: ['#f5a0b5','#e8a87c','#b8a9c9','#d4c5a9','#a8c5c9','#c9b8a8','#d4b8c9'],
+      borderRadius: 4,
+    }]
+  },
+  options: {
+    responsive:true, maintainAspectRatio:true, indexAxis:'y',
+    plugins:{ legend:{ display:false } },
+    scales:{
+      x:{ grid:{ display:false }, ticks:{ display:false }, title:{ display:false } },
+      y:{ grid:{ display:false }, title:{ display:false } }
+    }
+  }
+});
+
+// Likes bar chart
+const sorted = [...DATA.posts].sort((a,b) => b.likes - a.likes).slice(0,10);
+const labels = sorted.map(p => (p.author || '\u533f\u540d') + ' ' + (p.text||'').slice(0,15).replace(/\n/g,' ') + '\u22ef');
+new Chart(document.getElementById('likesBarChart'), {
+  type: 'bar',
+  data: {
+    labels: labels,
+    datasets: [{
+      label: '\u8b9a\u6578',
+      data: sorted.map(p => p.likes),
+      backgroundColor: '#f5a0b5',
+      borderRadius: 4,
+    }]
+  },
+  options: {
+    responsive:true, maintainAspectRatio:true, indexAxis:'y',
+    plugins:{ legend:{ display:false } },
+    scales:{
+      x:{ grid:{ display:false }, ticks:{ callback:v=>v>=1000?(v/1000).toFixed(0)+'k':v } },
+      y:{ grid:{ display:false }, title:{ display:false } }
+    },
+    layout:{ padding:{ right:40 } }
+  }
+});
+
+// Topic summaries
+const topicContainer = document.getElementById('topicContainer');
+DATA.topicSummaries.forEach(s => {
+  const div = document.createElement('div');
+  div.className = 'topic-card';
+  div.innerHTML = `<div class="topic-title">&#128204; ${s.topic} <span class="topic-meta">（${s.post_count} 則 · &#10084; ${s.total_likes?.toLocaleString()}）</span></div><div class="topic-summary">${s.summary}</div>`;
+  topicContainer.appendChild(div);
+});
+
+// Filters
+const filterContainer = document.getElementById('filterContainer');
+const allBtn = document.createElement('button');
+allBtn.className = 'filter-btn active';
+allBtn.textContent = '全部';
+allBtn.dataset.filter = 'all';
+filterContainer.appendChild(allBtn);
+const topics = [...new Set(DATA.posts.map(p => p.category || p.category_hint || '其他'))];
+topics.forEach(t => {
+  const btn = document.createElement('button');
+  btn.className = 'filter-btn';
+  btn.textContent = t;
+  btn.dataset.filter = t;
+  filterContainer.appendChild(btn);
+});
+
+let currentFilter = 'all';
+function renderPosts() {
+  const filtered = currentFilter === 'all' ? DATA.posts : DATA.posts.filter(p => (p.category || p.category_hint || '其他') === currentFilter);
+  const container = document.getElementById('postListContainer');
+  container.innerHTML = filtered.map((p,i) => `
+    <div class="post-card">
+      <h4>&#128100; ${p.author || '匿名'} <span class="meta">@${p.handle||''} &middot; ${p.date||''}</span></h4>
+      <div class="text" onclick="this.classList.toggle('expanded')">${p.text}</div>
+      <div class="stats">&#10084; ${p.likes?.toLocaleString()} &middot; &#128172; ${p.replies} &middot; ${p.category || p.category_hint || '未分類'}</div>
+      ${p.url ? '<a class="post-url" href="' + p.url + '" target="_blank" rel="noopener">&#128279; 前往原文</a>' : ''}
+    </div>
+  `).join('');
+  const sel = document.getElementById('postSelect');
+  sel.innerHTML = filtered.map((p,i) => `<option value="${i}">&#10084;${p.likes} | ${p.author||'匿名'} | ${(p.text||'').slice(0,30)}...</option>`).join('');
+  sel.onchange = () => showDetail(parseInt(sel.value));
+}
+
+filterContainer.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    filterContainer.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentFilter = btn.dataset.filter;
+    renderPosts();
+  });
+});
+
+function showDetail(idx) {
+  const posts = currentFilter === 'all' ? DATA.posts : DATA.posts.filter(p => (p.category || p.category_hint || '其他') === currentFilter);
+  const p = posts[idx];
+  if (!p) return;
+  const container = document.getElementById('detailContainer');
+  let comments = '';
+  (p.top_comments || []).forEach(c => {
+    comments += `<div class="comment"><div class="comment-author">${c.author||'匿名'}</div><div>${c.text}</div><div style="font-size:0.75rem;color:#adb5bd;">&#10084; ${c.likes}</div></div>`;
+  });
+  container.innerHTML = `
+    <div class="detail-container">
+      <h3>&#128100; ${p.author||'匿名'} <span style="font-weight:400;color:#868e96;">@${p.handle||''}</span></h3>
+      <div style="font-size:0.8rem;color:#868e96;">${p.date||''} &middot; ${p.category||p.category_hint||'未分類'}</div>
+      <div class="text">${p.text}</div>
+      <div style="color:#212529;font-size:0.9rem;">&#10084; ${p.likes?.toLocaleString()} &middot; &#128172; ${p.replies}</div>
+      ${p.url ? '<a class="post-url" href="' + p.url + '" target="_blank" rel="noopener">&#128279; 前往 Threads 原文</a>' : ''}
+      <div style="margin-top:0.8rem;font-weight:600;color:#212529;">&#128172; 熱門留言（前 ${(p.top_comments||[]).length} 則）</div>
+      ${comments || '<div style="color:#adb5bd;">暫無留言資料</div>'}
+    </div>
+  `;
+}
+
+renderPosts();
+showDetail(0);
+</script>
+</body>
+</html>
